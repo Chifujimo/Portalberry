@@ -190,17 +190,26 @@ def apdu(card, command):
     return bytes(data)
 
 
-def read_figure():
-    """Returns (uid, 1024 byte dump) for the figure on the reader. Never writes to it."""
+def find_reader():
+    """Returns the ACR122U, or raises OSError saying why it can't be used."""
     try:
         from smartcard.System import readers
     except ImportError:
         raise OSError("Reader support missing. Run: pip install pyscard") from None
+    try:
+        found = readers()
+    except Exception:  # Windows stops its smart card service with no readers
+        found = []
+    # Laptops often have a built-in smart card reader, so match the name
+    for reader in found:
+        if "ACR122" in str(reader):
+            return reader
+    raise OSError("ACR122U not found. Is it plugged in?")
 
-    found = readers()
-    if not found:
-        raise OSError("No NFC reader found. Is the ACR122U plugged in?")
-    reader = next((r for r in found if "ACR122" in str(r)), found[0])
+
+def read_figure():
+    """Returns (uid, 1024 byte dump) for the figure on the reader. Never writes to it."""
+    reader = find_reader()
     card = reader.createConnection()
     try:
         card.connect()
