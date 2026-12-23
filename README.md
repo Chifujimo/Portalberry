@@ -1,11 +1,11 @@
 # Portalberry
 
-Turn a Raspberry Pi 4B into a Skylanders Portal of Power, and pick your figures from a text menu on your Windows PC.
+Turn a Raspberry Pi 4B into a Skylanders Portal of Power, and pick your figures from a text menu on your PC.
 
 ## You need
 
 - Raspberry Pi 4B with Raspberry Pi OS
-- Windows PC with [Python](https://www.python.org/), on the same network as the Pi
+- PC with [Python](https://www.python.org/), on the same network as the Pi
 - A USB data cable from the Pi's USB-C port to your console or PC
 - Your own figure files (`.sky`, `.dump`, `.bin` or `.dmp`)
 
