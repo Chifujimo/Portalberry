@@ -1,11 +1,11 @@
 # Portalberry
 
-Turn a Raspberry Pi 4B into a Skylanders Portal of Power, and pick your figures from a text menu on your PC.
+Turn a Raspberry Pi 4B into a Skylanders Portal of Power, and pick your figures from a text menu on your Windows PC.
 
 ## You need
 
 - Raspberry Pi 4B with Raspberry Pi OS
-- PC with [Python](https://www.python.org/), on the same network as the Pi
+- Windows PC with [Python](https://www.python.org/), on the same network as the Pi
 - A USB data cable from the Pi's USB-C port to your console or PC
 - Your own figure files (`.sky`, `.dump`, `.bin` or `.dmp`)
 - Optional: an ACR122U NFC reader to scan your figures
@@ -36,9 +36,13 @@ It now starts every time the Pi boots.
 
 1. Install the reader library: `pip install pyscard`
 2. Plug in the reader and put a figure on it.
-3. Select **Scan a figure (ACR122U)** in the menu and hold the figure still.
+3. Press **S** and hold the figure still.
 
 The figure is saved in `Figures/Scanned`, including its progress such as level and gold. The toy itself is only read, never changed. Scan Swap Force halves separately.
+
+## Menu layout
+
+Figures on the portal are listed at the top (select one to remove it). Below that are `Favorites`, then `Scanned`, then your own folders.
 
 ## Controls
 
@@ -46,9 +50,14 @@ The figure is saved in `Figures/Scanned`, including its progress such as level a
 | --- | --- |
 | Up / Down | Move the `>` |
 | Enter | Open a folder, add a figure, or remove one from the top list |
+| F | Add or remove a favorite (marked `*`) |
 | Backspace | Go back |
+| S | Scan a figure (ACR122U) |
+| Ctrl+Q | Save, remove all figures and quit |
 
-Close the app with **Quit** so your progress is saved.
+Favorites appear in the `Favorites` folder. They are small links to your figure files, not copies, so progress stays in one file. Copy the whole `Figures` folder to keep them working.
+
+Close the app with **Ctrl+Q** so your progress is saved.
 
 ## Using with Cemu
 

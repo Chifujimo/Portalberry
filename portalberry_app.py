@@ -260,6 +260,45 @@ def import_figure(uid, dump):
     return path
 
 
+# ---------------------------------------------------------------- favorites
+
+# A favorite is a tiny .link text file holding the path of the real figure,
+# relative to Figures, so the whole Figures folder can be copied or moved.
+
+def read_link(link):
+    """The figure a favorite points to. Finds it again if it was moved."""
+    target = FOLDER / link.read_text(encoding="utf-8").strip()
+    if not target.is_file():
+        matches = [p for p in FOLDER.rglob("*") if p.name == target.name and p.is_file()]
+        if len(matches) == 1:
+            target = matches[0]
+            write_link(link, target)
+    return target
+
+
+def write_link(link, target):
+    link.write_text(target.relative_to(FOLDER).as_posix(), encoding="utf-8")
+
+
+def favorites():
+    """Favorite figure -> its .link file."""
+    return {read_link(link): link for link in sorted((FOLDER / "Favorites").glob("*.link"))}
+
+
+def toggle_favorite(target):
+    existing = favorites().get(target)
+    if existing:
+        existing.unlink()
+        return f"Removed {target.stem} from favorites"
+    folder = FOLDER / "Favorites"
+    folder.mkdir(exist_ok=True)
+    link, number = folder / f"{target.stem}.link", 2
+    while link.exists():
+        link, number = folder / f"{target.stem} ({number}).link", number + 1
+    write_link(link, target)
+    return f"Added {target.stem} to favorites"
+
+
 # ---------------------------------------------------------------- menu
 
 class Menu:
@@ -279,6 +318,12 @@ class Menu:
             self.link.message = str(error)
         self.scanning = False
 
+    def start_scan(self):
+        if not self.scanning:
+            self.scanning = True
+            self.link.message = "Reading, keep the figure on the reader..."
+            threading.Thread(target=self.scan, daemon=True).start()
+
     def items(self):
         """Rows that can be selected, as (kind, label, path)."""
         rows = []
@@ -290,12 +335,20 @@ class Menu:
             entries = []
         if self.folder != FOLDER:
             rows.append(("back", ".. Back", None))
-        rows += [("folder", p.name + "/", p) for p in entries if p.is_dir()]
-        rows += [("figure", p.stem, p) for p in entries
-                 if p.is_file() and p.suffix.lower() in TYPES]
+        favorite_folder = FOLDER / "Favorites"
         if self.folder == FOLDER:
-            rows.append(("scan", "Scan a figure (ACR122U)", None))
-            rows.append(("quit", "Quit (saves and removes all figures)", None))
+            rows.append(("folder", "Favorites/", favorite_folder))
+            rows.append(("folder", "Scanned/", FOLDER / "Scanned"))
+        pinned = [favorite_folder, FOLDER / "Scanned"]
+        rows += [("folder", p.name + "/", p) for p in entries
+                 if p.is_dir() and p not in pinned]
+        marked = favorites()
+        if self.folder == favorite_folder:
+            rows += [("figure", p.stem if p.is_file() else f"{p.stem} (missing)", p)
+                     for p in marked]
+        else:
+            rows += [("figure", f"{p.stem} *" if p in marked else p.stem, p)
+                     for p in entries if p.is_file() and p.suffix.lower() in TYPES]
         return rows
 
     def draw(self, rows, height):
@@ -313,10 +366,10 @@ class Menu:
         where = "" if self.folder == FOLDER else "/" + self.folder.relative_to(FOLDER).as_posix()
         lines.append(f"Figures{where}")
 
-        room = max(3, height - len(lines) - 2)
+        room = max(3, height - len(lines) - 3)
         first = max(0, self.cursor - top - room + 1)
         lines += [row(i) for i in range(top + first, min(len(rows), top + first + room))]
-        lines += ["", "Up/Down move   Enter select   Backspace back"]
+        lines += ["", "Up/Down move   Enter select   Backspace back\nF favorite   S scan   Ctrl+Q quit"]
         return "\n".join(lines)
 
     def back(self):
@@ -334,19 +387,17 @@ class Menu:
             self.cursor = (self.cursor + 1) % max(1, len(rows))
         elif key == "back":
             self.back()
+        elif key == "scan":
+            self.start_scan()
+        elif key == "favorite" and rows:
+            kind, _, path = rows[min(self.cursor, len(rows) - 1)]
+            if kind in ("figure", "remove"):
+                self.link.message = toggle_favorite(path)
         elif key == "quit":
             return False
         elif key == "enter" and rows:
             kind, _, path = rows[min(self.cursor, len(rows) - 1)]
             self.link.message = ""
-            if kind == "quit":
-                return False
-            if kind == "scan":
-                if not self.scanning:
-                    self.scanning = True
-                    self.link.message = "Reading, keep the figure on the reader..."
-                    threading.Thread(target=self.scan, daemon=True).start()
-                return True
             if kind == "back":
                 self.back()
             elif kind == "folder":
@@ -368,7 +419,9 @@ def read_key():
     key = msvcrt.getwch()
     if key in ("\x00", "\xe0"):
         return {"H": "up", "P": "down", "K": "back"}.get(msvcrt.getwch())
-    return {"\r": "enter", "\x08": "back", "\x1b": "back", "\x03": "quit"}.get(key)
+    return {"\r": "enter", "\x08": "back", "\x1b": "back", "\x03": "quit",
+            "f": "favorite", "F": "favorite",
+            "s": "scan", "S": "scan", "\x11": "quit"}.get(key)
 
 
 def save_all(link):
