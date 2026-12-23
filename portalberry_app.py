@@ -75,6 +75,19 @@ def find_pi():
 
 
 class Link:
+    MESSAGE_SECONDS = 3
+
+    @property
+    def message(self):
+        """The latest pop-up message, empty once it has been shown long enough."""
+        if time.monotonic() - self.message_time < self.MESSAGE_SECONDS:
+            return self.message_text
+        return ""
+
+    @message.setter
+    def message(self, text):
+        self.message_text, self.message_time = text, time.monotonic()
+
     def __init__(self, address=None):
         self.address = address       # None means search for the Pi
         self.slots = {}              # figure path -> slot number
@@ -330,7 +343,6 @@ class Menu:
     def start_scan(self):
         if not self.scanning:
             self.scanning = True
-            self.link.message = "Reading, keep the figure on the reader..."
             threading.Thread(target=self.scan, daemon=True).start()
 
     def items(self):
@@ -362,7 +374,9 @@ class Menu:
 
     def draw(self, rows, height):
         self.cursor = max(0, min(self.cursor, len(rows) - 1))
-        lines = ["PORTALBERRY", self.link.status, self.link.message, ""]
+        # "Reading" stays up for as long as the scan takes
+        message = "Reading, keep the figure on the reader..." if self.scanning else self.link.message
+        lines = ["PORTALBERRY", self.link.status, message, ""]
         top = sum(kind == "remove" for kind, _, _ in rows)
 
         def row(i):
