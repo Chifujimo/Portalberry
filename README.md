@@ -8,6 +8,7 @@ Turn a Raspberry Pi 4B into a Skylanders Portal of Power, and pick your figures 
 - PC with [Python](https://www.python.org/), on the same network as the Pi
 - A USB data cable from the Pi's USB-C port to your console or PC
 - Your own figure files (`.sky`, `.dump`, `.bin` or `.dmp`)
+- Optional: an ACR122U NFC reader to scan your figures
 
 ## Set up the Pi
 
@@ -30,6 +31,14 @@ It now starts every time the Pi boots.
 1. Put `portalberry_app.py` in a folder.
 2. Create a `Figures` folder next to it and add your figure files. Subfolders show up in the menu.
 3. Double-click `portalberry_app.py`. It finds the Pi by itself.
+
+## Scanning figures (ACR122U)
+
+1. Install the reader library: `pip install pyscard`
+2. Plug in the reader and put a figure on it.
+3. Select **Scan a figure (ACR122U)** in the menu and hold the figure still.
+
+The figure is saved in `Figures/Scanned`, including its progress such as level and gold. The toy itself is only read, never changed. Scan Swap Force halves separately.
 
 ## Controls
 

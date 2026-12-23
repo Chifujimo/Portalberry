@@ -166,11 +166,118 @@ class Link:
         temp.replace(path)
 
 
+# ---------------------------------------------------------------- ACR122U reader
+
+def key_a(uid, sector):
+    """The key that unlocks one sector of a Skylanders tag."""
+    if sector == 0:
+        return bytes.fromhex("4B0B20107CCB")
+    crc = 0x9AE903260CC4
+    for byte in bytes(uid) + bytes([sector]):
+        crc ^= byte << 40
+        for _ in range(8):
+            crc <<= 1
+            if crc & (1 << 48):
+                crc ^= 0x42F0E1EBA9EA3693
+            crc &= 0xFFFFFFFFFFFF
+    return crc.to_bytes(6, "little")
+
+
+def apdu(card, command):
+    data, sw1, sw2 = card.transmit(list(command))
+    if (sw1, sw2) != (0x90, 0x00):
+        raise OSError("Read failed. Keep the figure still on the reader and try again.")
+    return bytes(data)
+
+
+def read_figure():
+    """Returns (uid, 1024 byte dump) for the figure on the reader. Never writes to it."""
+    try:
+        from smartcard.System import readers
+    except ImportError:
+        raise OSError("Reader support missing. Run: pip install pyscard") from None
+
+    found = readers()
+    if not found:
+        raise OSError("No NFC reader found. Is the ACR122U plugged in?")
+    reader = next((r for r in found if "ACR122" in str(r)), found[0])
+    card = reader.createConnection()
+    try:
+        card.connect()
+    except Exception:
+        raise OSError("No figure on the reader") from None
+
+    try:
+        uid = apdu(card, [0xFF, 0xCA, 0x00, 0x00, 0x00])
+        if len(uid) != 4:
+            raise OSError("That tag is not a Skylanders figure")
+        dump = bytearray()
+        for sector in range(16):
+            key = key_a(uid, sector)
+            first = sector * 4
+            apdu(card, [0xFF, 0x82, 0x00, 0x00, 0x06, *key])  # load key
+            apdu(card, [0xFF, 0x86, 0x00, 0x00, 0x05, 0x01, 0x00, first, 0x60, 0x00])
+            for block in range(first, first + 4):
+                dump += apdu(card, [0xFF, 0xB0, 0x00, block, 0x10])
+            dump[-16:-10] = key  # tags never give the key back, so fill it in
+        return uid, bytes(dump)
+    except OSError:
+        raise
+    except Exception as error:
+        raise OSError(f"Reader error: {error}") from None
+    finally:
+        card.disconnect()
+
+
+def identity(dump):
+    """Character and variant numbers, the same for every copy of a figure."""
+    return dump[0x10:0x12], dump[0x1C:0x1E]
+
+
+def import_figure(uid, dump):
+    """Saves a scanned figure in Figures/Scanned and returns its path."""
+    name = None
+    for path in sorted(FOLDER.rglob("*")):
+        # Borrow the name from a matching file you already have
+        if (path.suffix.lower() in TYPES and path.is_file()
+                and path.parent.name != "Scanned" and path.stat().st_size == SIZE):
+            if identity(path.read_bytes()) == identity(dump):
+                name = path.stem
+                break
+    if not name:
+        character, variant = (int.from_bytes(part, "little") for part in identity(dump))
+        name = f"Figure {character}-{variant}"
+
+    folder = FOLDER / "Scanned"
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = f"{name} [{uid.hex().upper()}]"
+    path, number = folder / f"{stem}.sky", 2
+    while path.exists():
+        if path.read_bytes() == dump:
+            return path  # already imported, nothing changed
+        path, number = folder / f"{stem} ({number}).sky", number + 1
+    path.write_bytes(dump)
+    return path
+
+
+# ---------------------------------------------------------------- menu
+
 class Menu:
     def __init__(self, link):
         self.link = link
         self.folder = FOLDER
         self.cursor = 0
+        self.scanning = False
+
+    def scan(self):
+        try:
+            path = import_figure(*read_figure())
+            self.link.message = f"Imported {path.stem}"
+            if self.link.connected:
+                self.link.jobs.put(("load", path))
+        except OSError as error:
+            self.link.message = str(error)
+        self.scanning = False
 
     def items(self):
         """Rows that can be selected, as (kind, label, path)."""
@@ -187,6 +294,7 @@ class Menu:
         rows += [("figure", p.stem, p) for p in entries
                  if p.is_file() and p.suffix.lower() in TYPES]
         if self.folder == FOLDER:
+            rows.append(("scan", "Scan a figure (ACR122U)", None))
             rows.append(("quit", "Quit (saves and removes all figures)", None))
         return rows
 
@@ -233,6 +341,12 @@ class Menu:
             self.link.message = ""
             if kind == "quit":
                 return False
+            if kind == "scan":
+                if not self.scanning:
+                    self.scanning = True
+                    self.link.message = "Reading, keep the figure on the reader..."
+                    threading.Thread(target=self.scan, daemon=True).start()
+                return True
             if kind == "back":
                 self.back()
             elif kind == "folder":
